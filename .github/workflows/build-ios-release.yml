@@ -1,6 +1,8 @@
 name: Build Unsigned iOS IPA
 
 on:
+  push:
+    branches: [build/playlist-ipa]
   release:
     types: [published]
 
@@ -49,7 +51,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          IPA_NAME="LosslessMusic-${TAG}-unsigned.ipa"
+          IPA_NAME="LosslessMusic-${TAG:-${GITHUB_SHA:0:7}}-unsigned.ipa"
           APP_PATH="build/Build/Products/Release-iphoneos/LosslessMusic.app"
           test -d "$APP_PATH"
           rm -rf Payload "$IPA_NAME" "${IPA_NAME}.sha256"
@@ -60,7 +62,20 @@ jobs:
           shasum -a 256 "$IPA_NAME" > "${IPA_NAME}.sha256"
           ls -lh "$IPA_NAME" "${IPA_NAME}.sha256"
 
+      - name: Upload unsigned IPA artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LosslessMusic-unsigned
+          path: |
+            LosslessMusic-*-unsigned.ipa
+            LosslessMusic-*-unsigned.ipa.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
       - name: Upload IPA to GitHub Release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
@@ -69,6 +84,7 @@ jobs:
           gh release upload "$TAG" "$IPA_NAME" "${IPA_NAME}.sha256" --clobber
 
       - name: Sync IPA URL to iOS Admin
+        if: github.event_name == 'release'
         continue-on-error: true
         env:
           IOS_ADMIN_KEY: ${{ secrets.IOS_ADMIN_KEY }}
